@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="GRCIcon.png" type="image/png">
+  <title>Records</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .records-table { width: 90%; margin: 20px auto; border-collapse: collapse; }
+    .records-table th, .records-table td { padding: 8px 10px; border: 1px solid #ddd; text-align: left; }
+    .records-table th { background: #f2f2f2; }
+    .loading { text-align:center; padding:30px; }
+  </style>
+</head>
+<body>
+  <div class="navigationbar">
+    <div class="logo">
+      <img src="Images/Navigationlogo.png" class="navlogo" alt="Logo">
+      <h1>Payroll Calculator</h1>
+    </div>
+    <div class="pages">
+      <a href="index.php" class="formpage" id="formTab">FORM</a>
+      <a href="records.html" class="recordspage" id="recordsTab">RECORDS</a>
+    </div>
+  </div>
+
+  <div style="width:90%; margin:12px auto 6px; display:flex; justify-content:center;">
+    <button class="compute-btn" onclick="window.location.href='index.php'">FILL NEW FORM</button>
+  </div>
+  <h2 style="text-align:center; color:maroon; margin-top:6px;">Saved Payroll Records</h2>
+
+  <div id="recordsRoot">
+    <div class="loading">Loading records…</div>
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    async function loadRecords() {
+      const root = document.getElementById('recordsRoot');
+      try {
+        const resp = await fetch('get_records.php', { cache: 'no-store' });
+        const json = await resp.json();
+        if (!json.success) {
+          root.innerHTML = `<div style="color:red; text-align:center;">Error: ${json.message || 'unknown'}</div>`;
+          return;
+        }
+        const rows = json.data;
+        if (!rows || rows.length === 0) {
+          root.innerHTML = '<div style="text-align:center;">No records found.</div>';
+          return;
+        }
+
+  let table = '<table class="records-table"><thead><tr>' +
+        '<th>ID</th><th>Name</th><th>Daily Rate</th><th>Hours/Days</th><th>Gross</th><th>Total Deduction</th><th>Net Pay</th><th>Date</th><th>Actions</th>' +
+        '</tr></thead><tbody>';
+
+        rows.forEach(r => {
+          const gross = r.d_rate * r.h_work;
+          const sss = gross * 0.05;
+          const pagibig = gross * 0.03;
+          const philhealth = gross * 0.02;
+          const tax = gross * 0.05;
+          const totalDeduction = sss + pagibig + philhealth + tax;
+          const net = gross - totalDeduction;
+
+          table += `<tr>` +
+                   `<td>${r.id}</td>` +
+                   `<td>${escapeHtml(r.s_name + ', ' + r.f_name + (r.m_name ? ' ' + r.m_name : ''))}</td>` +
+                   `<td>₱${Number(r.d_rate).toFixed(2)}</td>` +
+                   `<td>${Number(r.h_work)}</td>` +
+                   `<td>₱${gross.toFixed(2)}</td>` +
+                   `<td>₱${totalDeduction.toFixed(2)}</td>` +
+                   `<td>₱${net.toFixed(2)}</td>` +
+                   `<td>${escapeHtml(r.created_at || '')}</td>` +
+                   `<td><button class="delete-btn" onclick="deleteRecord(${r.id})">Delete</button></td>` +
+                   `</tr>`;
+        });
+
+        table += '</tbody></table>';
+        root.innerHTML = table;
+      } catch (err) {
+        root.innerHTML = `<div style="color:red; text-align:center;">Network error: ${escapeHtml(err.message || String(err))}</div>`;
+      }
+    }
+
+    async function deleteRecord(id) {
+      if (!confirm('Delete record #' + id + '? This cannot be undone.')) return;
+      
+      const btn = event.target;
+      btn.disabled = true;
+      const originalText = btn.textContent;
+      btn.textContent = 'Deleting...';
+      
+      try {
+        const resp = await fetch('delete.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id })
+        });
+        const json = await resp.json();
+        if (!json.success) {
+          alert('Error deleting record: ' + (json.message || 'unknown'));
+          btn.disabled = false;
+          btn.textContent = originalText;
+          return;
+        }
+        // Refresh table
+        await loadRecords();
+      } catch (err) {
+        alert('Network error: ' + (err.message || err));
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    }
+
+    function escapeHtml(s){
+      return String(s)
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;')
+        .replace(/'/g,'&#39;');
+    }
+
+    document.addEventListener('DOMContentLoaded', loadRecords);
+  </script>
+</body>
+</html>
